@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FlowPlay</title>
+<style>
+/* one column shell, card grid */
+:root{--bg:#f3f5f9;--card:#fff;--fg:#141a26;--mut:#5b6478;--line:#d9dee8;--acc:#2451d6;--on:#fff;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e121b;--card:#171d29;--fg:#e9edf6;--mut:#9aa4b8;--line:#2b3344;--acc:#7c9cff;--on:#0e121b;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e121b;--card:#171d29;--fg:#e9edf6;--mut:#9aa4b8;--line:#2b3344;--acc:#7c9cff;--on:#0e121b;--bad:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+.shell{max-width:1040px;margin:auto;padding-block:12px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+#search-form{display:flex;gap:8px;flex:1 1 260px;min-width:0}
+input[type=text],input[type=password],input[type=search]{width:100%;min-width:0;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);font:inherit}
+button,.btn{font:inherit;cursor:pointer;color:var(--fg)}
+.btn,.chip{display:inline-block;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--card);text-decoration:none}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.link{background:none;border:0;padding:0;color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+h1,h2{line-height:1.2;margin:0}h2{font-size:18px}
+.app-header{display:flex;align-items:center;gap:8px;color:var(--acc);margin-bottom:12px}
+.chips,.watch-actions,.sheet-actions{display:flex;flex-wrap:wrap;gap:8px}
+.chip.saved{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.section{margin-top:28px}
+.section-head,.refresh-control{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.section-head{margin-bottom:12px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.card-hit,.row{display:block;width:100%;padding:0;border:0;background:none;text-align:left}
+.row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px}
+.thumb{display:block;position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:var(--line)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.duration{position:absolute;right:6px;bottom:6px;padding:0 5px;border-radius:4px;background:#000c;color:#fff;font-size:12px}
+.card-meta{display:block;padding-top:8px}
+.card-title,.row-title{display:block;font-weight:600;overflow-wrap:anywhere}
+.card-sub,.row-sub,.hint,.watch-meta{display:block;color:var(--mut);font-size:13px}
+.skeleton-card{aspect-ratio:4/3;border-radius:10px;background:var(--line)}.skeleton-row{height:80px;border-radius:10px;background:var(--line);margin-bottom:10px}
+.player{aspect-ratio:16/9;background:var(--line);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.player iframe{width:100%;height:100%;border:0}
+.watch-meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.description{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:14px;max-height:220px;overflow:auto}
+.panel,.setup{max-width:520px;margin-inline:auto}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+code{overflow-wrap:anywhere}
+.field{display:block;margin-bottom:12px}
+.more-wrap{text-align:center;margin-top:20px}
+.error{color:var(--bad)}
+.note{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px 12px;margin:0 0 16px}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;visibility:hidden}
+#toast.show{visibility:visible}
+#settings-sheet{display:none;position:fixed;inset:0;background:#0008;padding:16px;overflow:auto}
+#settings-sheet.open{display:grid;place-items:center}
+#settings-sheet .panel{width:100%}
+</style>
+</head>
+<body>
+<div class="shell">
+<div class="top">
+  <button class="btn" id="brand" type="button">FlowPlay</button>
+  <form id="search-form"><input id="search-input" type="search" placeholder="Search YouTube" aria-label="Search YouTube"><button class="btn primary">Search</button></form>
+  <button class="btn" id="settings-btn" type="button">Settings</button>
+</div>
+<!--NOTE-->
+<main id="view"></main>
+</div>
+<div id="settings-sheet" aria-hidden="true" role="dialog" aria-label="Settings"><div class="panel">
+  <h2>Settings</h2>
+  <label class="field">YouTube Data API key<input id="api-key" type="password" autocomplete="off"></label>
+  <label class="field">Country code<input id="region" type="text" maxlength="2"></label>
+  <div class="sheet-actions">
+    <button class="btn primary" id="save-settings" type="button">Save</button>
+    <button class="btn" id="test-settings" type="button">Test key</button>
+    <button class="btn" id="clear-history" type="button">Clear saved list</button>
+    <button class="btn" type="button" data-close>Close</button>
+  </div>
+  <p class="hint" id="settings-hint" role="status"></p>
+</div></div>
+<div id="toast" role="status"></div>
+<script>
+(() => {
+  "use strict";
+
+  const ENDPOINT = "https://www.googleapis.com/youtube/v3";
+  const STATE_KEY = "flowplay.state";
+  const SAVED_KEY = "flowplay.saved";
+  const WATCH_RE = /^[A-Za-z0-9_-]{11}$/;
+  const PREVIEW = window.FLOWPLAY_PREVIEW === true;
+  const EXAMPLES = ["Morning music mix", "Today’s headlines", "Learn JavaScript", "Home cooking", "Space documentary", "Match highlights"]
+    .map((title, i) => ({ id: `example000${i}`, snippet: { title, channelTitle: "Example, not a real video" } }));
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+
+  const store = {
+    get(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    },
+    set(key, value) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ }
+    },
+  };
+
+  const settings = {
+    apiKey: store.get("flowplay.apiKey", ""),
+    region: store.get("flowplay.region", "BD"),
+  };
+
+  const state = {
+    view: "setup",
+    query: "",
+    cursor: "",
+    loading: false,
+    videoId: "",
+  };
+
+  /* ---------- ui helpers ---------- */
+
+  function toast(message, ms = 3200) {
+    const el = $("#toast");
+    el.textContent = message;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), ms);
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" }).format(d);
+  }
+
+  function fmtIsoDuration(iso) {
+    const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(iso || "");
+    if (!m) return "";
+    const total = + (m[1] || 0) * 3600 + + (m[2] || 0) * 60 + + (m[3] || 0);
+    const h = Math.floor(total / 3600);
+    const mnt = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h > 0
+      ? `${h}:${String(mnt).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+      : `${mnt}:${String(s).padStart(2, "0")}`;
+  }
+
+  function thumbUrl(item) {
+    const t = item.snippet?.thumbnails || {};
+    return (t.medium || t.high || t.default)?.url || "";
+  }
+
+  function compact(n) {
+    if (!n) return "";
+    if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+    return String(n);
+  }
+
+  function excerpt(text, max = 180) {
+    const t = String(text || "").trim();
+    if (!t) return "";
+    return t.length > max ? t.slice(0, max).trimEnd() + "…" : t;
+  }
+
+  function vid(item) {
+    return typeof item.id === "string" ? item.id : item.id?.videoId || "";
+  }
+
+  function thumbHtml(item) {
+    const url = thumbUrl(item);
+    if (!url) return "";
+    return `<img src="${esc(url)}" alt="" loading="lazy" decoding="async">`;
+  }
+
+  function metaLine(item) {
+    const bits = [item.snippet?.channelTitle];
+    if (item.statistics?.viewCount) bits.push(`${compact(item.statistics.viewCount)} views`);
+    const dur = fmtIsoDuration(item.contentDetails?.duration);
+    if (dur) bits.push(dur);
+    return bits.filter(Boolean).join(" · ");
+  }
+
+  function cardHtml(item) {
+    const dur = fmtIsoDuration(item.contentDetails?.duration);
+    return `
+      <article class="card">
+        <button class="card-hit" type="button" data-video="${esc(vid(item))}">
+          <span class="thumb">${thumbHtml(item)}${dur ? `<span class="duration">${esc(dur)}</span>` : ""}</span>
+          <span class="card-meta">
+            <span class="card-title">${esc(item.snippet?.title || "Untitled")}</span>
+            <span class="card-sub">${esc(item.snippet?.channelTitle || "")}</span>
+          </span>
+        </button>
+      </article>`;
+  }
+
+  function rowHtml(item) {
+    const dur = fmtIsoDuration(item.contentDetails?.duration);
+    return `
+      <button class="row" type="button" data-video="${esc(vid(item))}">
+        <span class="thumb">${thumbHtml(item)}${dur ? `<span class="duration">${esc(dur)}</span>` : ""}</span>
+        <span>
+          <span class="row-title">${esc(item.snippet?.title || "Untitled")}</span>
+          <span class="row-sub">${esc(item.snippet?.channelTitle || "")}${item.statistics?.viewCount ? " · " + esc(compact(item.statistics.viewCount) + " views") : ""}</span>
+        </span>
+      </button>`;
+  }
+
+  function skeletons(n, cls = "skeleton-card") {
+    return Array.from({ length: n }, () => `<div class="${cls}" aria-hidden="true"></div>`).join("");
+  }
+
+  function errorBlock(message, hint) {
+    return `
+      <div class="wrap">
+        <div class="error" role="alert">
+          <strong>Something went wrong</strong>
+          <div>${esc(message)}</div>
+          ${hint ? `<div style="margin-top:8px">${esc(hint)}</div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  function moreButton(label) {
+    return `<div class="more-wrap"><button class="btn" id="load-more" type="button">${esc(label || "Load more")}</button></div>`;
+  }
+
+  /* ---------- api ---------- */
+
+  class ApiError extends Error {
+    constructor(message, status) {
+      super(message);
+      this.status = status;
+    }
+  }
+
+  function requireKey() {
+    if (!settings.apiKey) throw new ApiError("No API key configured.", 401);
+  }
+
+  async function apiGet(path, params = {}) {
+    requireKey();
+    const url = new URL(ENDPOINT + path);
+    url.searchParams.set("key", settings.apiKey);
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
+    });
+    const res = await fetch(url.toString());
+    if (!res.ok) {
+      let detail = "";
+      try {
+        const body = await res.json();
+        detail = body?.error?.message || "";
+      } catch { /* non-json */ }
+      throw new ApiError(detail || `YouTube API responded with ${res.status}`, res.status);
+    }
+    const data = await res.json();
+    if (data?.error) throw new ApiError(data.error.message || "YouTube API error", data.error.code);
+    return data;
+  }
+
+  const api = {
+    search(query, pageToken) {
+      return apiGet("/search", {
+        part: "snippet",
+        type: "video",
+        maxResults: "24",
+        q: query,
+        pageToken,
+        regionCode: settings.region,
+      });
+    },
+    videos(ids, part = "snippet,contentDetails,statistics") {
+      return apiGet("/videos", { part, id: ids.join(",") });
+    },
+    channelVideos(channelId, pageToken) {
+      return apiGet("/search", {
+        part: "snippet",
+        type: "video",
+        channelId,
+        order: "date",
+        maxResults: "24",
+        pageToken,
+      });
+    },
+    trending() {
+      return apiGet("/videos", {
+        part: "snippet,contentDetails,statistics",
+        chart: "mostPopular",
+        regionCode: settings.region,
+        maxResults: "24",
+      });
+    },
+  };
+
+  /* ---------- views ---------- */
+
+  function renderSetup() {
+    state.view = "setup";
+    $("#view").innerHTML = `
+      <div class="setup">
+        <!-- App Icon/Logo -->
+        <div class="setup-icon">
+          <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor" aria-label="FlowPlay"><path d="M8 5.14v13.72L19 12z"/></svg>
+        </div>
+        <h1>FlowPlay</h1>
+        <p>Search and watch YouTube in a clean, distraction-free shell — built for Android and Windows.</p>
+
+        <div class="panel">
+          <h2>Connect YouTube</h2>
+          <p class="hint">FlowPlay uses the official YouTube Data API for real, current results. A free API key is enough and no Google account login is needed in the app.</p>
+          <ol class="steps">
+            <li>Open <code>console.cloud.google.com/apis/credentials</code></li>
+            <li>Create a project, then <strong>Create credentials → API key</strong>.</li>
+            <li>When prompted, restrict the key to <strong>YouTube Data API v3</strong>.</li>
+            <li>Paste the key below and press <strong>Save &amp; continue</strong>.</li>
+          </ol>
+          <div id="setup-config" style="margin-top:18px"></div>
+        </div>
+
+        <p class="hint" style="text-align:center;margin-top:18px">
+          Works in Chrome and Edge on Windows, and in Chrome on Android. Install it from the browser menu for a full-screen app feel.
+        </p>
+      </div>`;
+    renderSetupForm();
+  }
+
+  // NEW: Add favicon support and icon styling
+  function addFavicon(iconUrl) {
+    const existing = document.getElementById("flowplay-favicon");
+    if (existing) existing.remove();
+    const link = document.createElement("link");
+    link.id = "flowplay-favicon";
+    link.rel = "icon";
+    link.href = iconUrl;
+    document.head.appendChild(link);
+  }
+
+  function renderSetupForm() {
+    const host = $("#setup-config");
+    if (!host) return;
+    host.innerHTML = `
+      <label class="field">
+        <span class="field-label">YouTube Data API key</span>
+        <input id="setup-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" />
+      </label>
+      <label class="field">
+        <span class="field-label">Country code for Trending (optional)</span>
+        <input id="setup-region" type="text" maxlength="2" autocomplete="off" spellcheck="false" value="${esc(settings.region)}" placeholder="BD" />
+      </label>
+      <div class="sheet-actions">
+        <button class="btn primary" id="setup-save" type="button">Save &amp; continue</button>
+        <button class="btn" id="setup-test" type="button">Test key</button>
+      </div>
+      <p class="hint" id="setup-hint" role="status"></p>`;
+  }
+
+  let autoRefreshInterval = null;
+
+function startAutoRefresh(enabled = true) {
+    clearInterval(autoRefreshInterval);
+    autoRefreshInterval = null;
+    if (enabled) {
+      autoRefreshInterval = setInterval(() => {
+        if (state.view === "home" && !document.hidden) loadTrends(true);
+      }, 300000); // 5 minutes: saves API quota
+    }
+  }
+
+function renderHome() {
+    state.view = "home";
+    $("#view").innerHTML = `
+      <div class="wrap">
+        <!-- Header with app title -->
+        <header class="app-header">
+          <div class="app-icon">
+            <svg viewBox="0 0 24 24" width="32" height="32" fill="currentColor" aria-label="FlowPlay"><path d="M8 5.14v13.72L19 12z"/></svg>
+          </div>
+          <h1>FlowPlay</h1>
+        </header>
+
+        <div class="chips" id="quick-chips" role="list"></div>
+        <div class="section">
+          <div class="section-head">
+            <h2>Trending now</h2>
+            <div class="refresh-control">
+              <button class="link" id="trend-refresh" type="button">Refresh</button>
+              <label class="switch">Auto
+                <input type="checkbox" id="auto-refresh" ${autoRefreshInterval ? "checked" : ""}>
+                              </label>
+            </div>
+          </div>
+          <div class="grid" id="trending-grid" aria-busy="true"></div>
+          <div class="section">
+            <div class="section-head"><h2>Your saved videos</h2></div>
+            <div id="saved-wrap" class="chips"></div>
+          </div>
+        </div>
+      </div>`;
+    buildChips();
+    renderSaved();
+    loadTrends();
+
+    // Initialize auto-refresh toggle
+    $("#auto-refresh")?.addEventListener("change", (e) => {
+      startAutoRefresh(e.target.checked);
+      toast(e.target.checked ? "Auto-refresh enabled" : "Auto-refresh disabled");
+    });
+  }
+
+  function buildChips() {
+    const host = $("#quick-chips");
+    if (!host) return;
+    const terms = ["music", "news", "sports", "programming", "documentaries", "cooking", "gaming", "science"];
+    host.innerHTML = terms
+      .map((t) => `<button class="chip" type="button" role="listitem" data-query="${esc(t)}">${esc(t)}</button>`)
+      .join("");
+  }
+
+  function savedList() {
+    const list = store.get(SAVED_KEY, []);
+    return (Array.isArray(list) ? list : []).map((v) => (typeof v === "string" ? { id: v, title: v } : v));
+  }
+
+  function renderSaved() {
+    const host = $("#saved-wrap");
+    if (!host) return;
+    const list = savedList();
+    host.innerHTML = list.length
+      ? list.slice().reverse().map((v) => `<button class="chip saved" type="button" data-video="${esc(v.id)}">${esc(v.title)}</button>`).join("")
+      : `<span class="hint">Nothing saved yet. Open a video and press “Save to my list”.</span>`;
+  }
+
+  function renderSkeletonsInto(host, count) {
+    host.innerHTML = skeletons(count);
+  }
+
+  function renderSearch(query) {
+    if (PREVIEW) {
+      window.open("https://www.youtube.com/results?search_query=" + encodeURIComponent(query), "_blank", "noopener");
+      toast("Opening YouTube search");
+      return;
+    }
+    state.view = "search";
+    state.query = query;
+    state.cursor = "";
+    $("#view").innerHTML = `
+      <div class="wrap">
+        <div class="section-head"><h2>Results for “${esc(query)}”</h2></div>
+        <div class="grid" id="results-grid"></div>
+        <div id="results-extra"></div>
+      </div>`;
+    loadSearch(query);
+  }
+
+  function renderWatch(id) {
+    state.view = "watch";
+    state.videoId = id;
+    $("#view").innerHTML = `
+      <div class="wrap watch">
+        <button class="link" id="back" type="button" style="margin-bottom:14px">← Back</button>
+        <div class="player" id="player" aria-label="Video player"></div>
+        <div class="watch-info">
+          <h1 id="watch-title">Loading…</h1>
+          <div class="watch-meta" id="watch-meta"></div>
+          <div class="watch-actions" id="watch-actions"></div>
+          <div class="description" id="watch-desc"></div>
+        </div>
+        <div class="section">
+          <div class="section-head"><h2>Related videos</h2></div>
+          <div id="related">${skeletons(3, "skeleton-row")}</div>
+        </div>
+      </div>`;
+    window.scrollTo(0, 0);
+    loadWatch(id);
+  }
+
+  async function loadTrends(quiet = false) {
+    const grid = $("#trending-grid");
+    if (!grid) return;
+    if (PREVIEW) { grid.innerHTML = EXAMPLES.map(cardHtml).join(""); return; }
+    if (quiet !== true) grid.innerHTML = skeletons(12);
+    grid.setAttribute("aria-busy", "true");
+    try {
+      const data = await api.trending();
+      const items = data.items || [];
+      grid.innerHTML = items.length
+        ? items.map(cardHtml).join("")
+        : `<div class="empty"><strong>No trending videos</strong>Try another country code in Settings.</div>`;
+      
+    } catch (err) {
+      grid.innerHTML = `<div class="error" role="alert"><strong>Trending unavailable</strong><div>${esc(err.message)}</div><div style="margin-top:8px">Check your API key and country code in Settings.</div></div>`;
+    } finally {
+      grid.setAttribute("aria-busy", "false");
+    }
+  }
+
+  async function loadSearch(query, pageToken = "") {
+    const grid = $("#results-grid");
+    const extra = $("#results-extra");
+    if (!grid) return;
+    if (!pageToken) grid.innerHTML = skeletons(12);
+    extra.innerHTML = pageToken ? `<p class="hint">Loading…</p>` : "";
+    state.loading = true;
+    try {
+      const data = await api.search(query, pageToken);
+      if (!grid.isConnected) return;
+      const html = (data.items || []).map(cardHtml).join("");
+      if (pageToken) grid.insertAdjacentHTML("beforeend", html);
+      else grid.innerHTML = html || `<div class="empty"><strong>No results</strong> Try a different search.</div>`;
+      state.cursor = data.nextPageToken || "";
+      extra.innerHTML = state.cursor ? moreButton("Load more results") : "";
+    } catch (err) {
+      if (!grid.isConnected) return;
+      const box = `<div class="error" role="alert"><strong>Search failed</strong><div>${esc(err.message)}</div></div>`;
+      if (pageToken) extra.innerHTML = box + moreButton("Try again");
+      else grid.innerHTML = box;
+    } finally {
+      state.loading = false;
+    }
+  }
+
+  async function loadWatch(id) {
+    $("#watch-title").textContent = "Loading…";
+    $("#watch-meta").textContent = "";
+    $("#watch-desc").textContent = "";
+    $("#player").innerHTML = "";
+
+    if (PREVIEW) {
+      const ex = EXAMPLES.find((v) => v.id === id);
+      $("#watch-title").textContent = ex ? ex.snippet.title : "Saved video";
+      $("#player").innerHTML = `<div class="empty">The player can't load in this preview.</div>`;
+      $("#watch-actions").innerHTML = ex ? "" : `<a class="btn" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">Open on YouTube</a>`;
+      $("#related").innerHTML = "";
+      return;
+    }
+
+    let data;
+    try {
+      data = await api.videos([id]);
+    } catch (err) {
+      $("#watch-title").textContent = "Could not load this video";
+      $("#watch-meta").innerHTML = "";
+      $("#watch-desc").textContent = "";
+      $("#player").innerHTML = errorBlock(
+        "The video could not be loaded.",
+        `${err.message} Check your API key in Settings and that the video still exists.`
+      );
+      $("#related").innerHTML = "";
+      return;
+    }
+
+    if (state.view !== "watch" || state.videoId !== id) return;
+
+    const item = (data.items || []).find((v) => v.id === id);
+    if (!item) {
+      $("#watch-title").textContent = "Video not found";
+      $("#player").innerHTML = errorBlock("This video is unavailable or private.", "");
+      $("#related").innerHTML = "";
+      return;
+    }
+
+    const snippet = item.snippet || {};
+    const stats = item.statistics || {};
+    const dur = fmtIsoDuration(item.contentDetails?.duration);
+
+    $("#player").innerHTML = `
+      <iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}?rel=0"
+        title="${esc(snippet.title || "Video")}"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
+
+    $("#watch-title").textContent = snippet.title || "Untitled";
+    $("#watch-desc").textContent = snippet.description || "";
+
+    const bits = [snippet.channelTitle];
+    if (stats.viewCount) bits.push(`${compact(stats.viewCount)} views`);
+    if (dur) bits.push(dur);
+    bits.push(fmtDate(snippet.publishedAt));
+    $("#watch-meta").innerHTML = bits
+      .filter(Boolean)
+      .map((b, i) => (i ? '<span class="dot">•</span><span>' : "<span>") + esc(b) + "</span>")
+      .join("");
+
+    const saved = savedList().some((v) => v.id === id);
+    $("#watch-actions").innerHTML = `
+      <a class="btn" href="https://www.youtube.com/watch?v=${esc(id)}" target="_blank" rel="noopener">Open on YouTube</a>
+      <button class="btn" id="save-video" type="button">${saved ? "Saved" : "Save to my list"}</button>
+      <button class="btn" id="copy-link" type="button">Copy link</button>`;
+
+    const saveBtn = $("#save-video");
+    saveBtn.addEventListener("click", () => {
+      const list = savedList();
+      const i = list.findIndex((v) => v.id === id);
+      if (i >= 0) list.splice(i, 1); else list.push({ id, title: snippet.title || id });
+      store.set(SAVED_KEY, list);
+      saveBtn.textContent = i >= 0 ? "Save to my list" : "Saved";
+      toast(i >= 0 ? "Removed from your list" : "Saved to your list");
+      renderSaved();
+    });
+
+    $("#copy-link").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(`https://www.youtube.com/watch?v=${id}`);
+        toast("Link copied");
+      } catch {
+        toast("Could not copy the link");
+      }
+    });
+
+    $("#related").innerHTML = skeletons(3, "skeleton-row");
+
+    let related = [];
+    try {
+      const data = await api.channelVideos(snippet.channelId);
+      related = (data.items || [])
+        .filter((it) => it.id?.videoId && it.id.videoId !== id)
+        .slice(0, 6);
+    } catch { /* fall through to search */ }
+
+    if (!related.length) {
+      try {
+        const data = await api.search(snippet.title || "video");
+        related = (data.items || []).filter((it) => it.id?.videoId && it.id.videoId !== id).slice(0, 6);
+      } catch { /* show empty */ }
+    }
+
+    if (state.view !== "watch" || state.videoId !== id) return;
+    $("#related").innerHTML = related.length
+      ? `<div class="grid" style="grid-template-columns:1fr">${related.map(rowHtml).join("")}</div>`
+      : `<div class="empty"><strong>No related videos</strong>Try another video.</div>`;
+
+  }
+
+  function openVideo(id) {
+    if (!WATCH_RE.test(id)) return;
+    state.videoId = id;
+    renderWatch(id);
+  }
+
+  /* ---------- settings ---------- */
+
+  function openSettings() {
+    $("#api-key").value = settings.apiKey || "";
+    $("#region").value = settings.region || "BD";
+    $("#settings-hint").textContent = "";
+    $("#settings-sheet").classList.add("open");
+    $("#settings-sheet").setAttribute("aria-hidden", "false");
+    setTimeout(() => $("#api-key").focus(), 50);
+  }
+
+  function closeSettings() {
+    $("#settings-sheet").classList.remove("open");
+    $("#settings-sheet").setAttribute("aria-hidden", "true");
+  }
+
+  function applySettings(key, region) {
+    settings.apiKey = key.trim();
+    settings.region = region.trim().toUpperCase() || "BD";
+    store.set("flowplay.apiKey", settings.apiKey);
+    store.set("flowplay.region", settings.region);
+    if (!settings.apiKey) renderSetup();
+    else if (state.view === "watch") renderWatch(state.videoId);
+    else if (state.view === "search") renderSearch(state.query);
+    else renderHome();
+  }
+
+  function saveSettings() {
+    closeSettings();
+    applySettings($("#api-key").value, $("#region").value);
+  }
+
+  async function testSettings() {
+    const key = $("#api-key").value.trim();
+    if (!key) {
+      $("#settings-hint").textContent = "Enter a key first.";
+      return;
+    }
+    const previousKey = settings.apiKey;
+    settings.apiKey = key;
+    $("#settings-hint").textContent = "Testing…";
+    try {
+      await api.videos(["dQw4w9WgXcQ"]);
+      settings.apiKey = previousKey;
+      $("#settings-hint").textContent = "Key works.";
+    } catch (err) {
+      settings.apiKey = previousKey;
+      $("#settings-hint").textContent = `Key error: ${err.message}`;
+    }
+  }
+
+  /* ---------- events ---------- */
+
+  function bind() {
+    $("#search-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = $("#search-input").value.trim();
+      if (q) { $("#search-input").blur(); renderSearch(q); }
+    });
+
+    $("#brand").addEventListener("click", goHome);
+
+    $("#settings-btn").addEventListener("click", openSettings);
+    $$("[data-close]", $("#settings-sheet")).forEach((el) => el.addEventListener("click", closeSettings));
+
+    $("#save-settings").addEventListener("click", saveSettings);
+    $("#test-settings").addEventListener("click", testSettings);
+    $("#clear-history").addEventListener("click", () => {
+      store.set(SAVED_KEY, []);
+      toast("Your list cleared");
+      renderSaved();
+    });
+
+    // one delegated handler, because views are re-rendered after boot
+    document.addEventListener("click", async (e) => {
+      const hit = (sel) => e.target.closest(sel);
+      if (hit("#load-more")) {
+        if (state.cursor && !state.loading) loadSearch(state.query, state.cursor);
+      } else if (hit("#back")) {
+        if (state.query) renderSearch(state.query); else goHome();
+      } else if (hit("#trend-refresh")) {
+        loadTrends();
+      } else if (hit("#setup-save")) {
+        const key = $("#setup-key").value.trim();
+        if (!key) { $("#setup-hint").textContent = "Enter a key first."; return; }
+        applySettings(key, $("#setup-region").value);
+      } else if (hit("#setup-test")) {
+        const hint = $("#setup-hint");
+        const key = $("#setup-key").value.trim();
+        if (!key) { hint.textContent = "Enter a key first."; return; }
+        hint.textContent = "Testing…";
+        const previous = settings.apiKey;
+        settings.apiKey = key;
+        try { await api.videos(["dQw4w9WgXcQ"]); hint.textContent = "Key works."; }
+        catch (err) { hint.textContent = `Key error: ${err.message}`; }
+        finally { settings.apiKey = previous; }
+      } else if (hit("[data-query]")) {
+        const q = hit("[data-query]").dataset.query;
+        renderSearch(q);
+      } else if (hit("[data-video]")) {
+        openVideo(hit("[data-video]").dataset.video);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeSettings();
+    });
+  }
+
+  /* ---------- boot ---------- */
+
+  function goHome() {
+    state.query = "";
+    if (PREVIEW || settings.apiKey) renderHome(); else renderSetup();
+  }
+
+  function boot() {
+    bind();
+    goHome();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();</script>
+</body>
+</html>
